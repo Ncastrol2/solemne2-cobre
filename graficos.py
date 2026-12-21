@@ -1,4 +1,4 @@
-"""Funciones de visualizacion con Matplotlib para el tablero de cobre."""
+"""Funciones de visualización con Matplotlib para el tablero de cobre."""
 
 import io
 import matplotlib.pyplot as plt
@@ -26,7 +26,7 @@ def _aplicar_estilo_limpio(ax, eje_grilla="y"):
 
 
 def figura_evolucion_anual(df, columna, etiqueta_tipo):
-    """Grafico de linea con la evolucion anual agregada para la seleccion."""
+    """Gráfico de línea con la evolución anual agregada para la selección."""
     serie = df.groupby("Anio")[columna].sum().sort_index()
     fig, ax = plt.subplots(figsize=(8.2, 4.1))
 
@@ -55,8 +55,8 @@ def figura_evolucion_anual(df, columna, etiqueta_tipo):
     ax.set_ylim(0, serie.values.max() + margen)
     ax.set_xticks(serie.index)
     ax.yaxis.set_major_formatter(mtick.FuncFormatter(lambda y, _: formato_cl(y, 0)))
-    ax.set_ylabel("Miles de toneladas metricas finas (ktmf)")
-    ax.set_title(f"Evolucion anual · {etiqueta_tipo}", loc="left", fontweight="bold", pad=12)
+    ax.set_ylabel("Miles de toneladas métricas finas (ktmf)")
+    ax.set_title(f"Evolución anual · {etiqueta_tipo}", loc="left", fontweight="bold", pad=12)
     _aplicar_estilo_limpio(ax, "y")
     fig.tight_layout()
     return fig
@@ -86,9 +86,9 @@ def figura_ranking_regional(df, columna, etiqueta_tipo):
 
     ax.set_xlim(0, max_val * 1.28)
     ax.xaxis.set_major_formatter(mtick.FuncFormatter(lambda x, _: formato_cl(x, 0)))
-    ax.set_xlabel("Miles de toneladas metricas finas (ktmf)")
+    ax.set_xlabel("Miles de toneladas métricas finas (ktmf)")
     ax.set_title(
-        f"Produccion acumulada por region · {etiqueta_tipo}",
+        f"Producción acumulada por región · {etiqueta_tipo}",
         loc="left",
         fontweight="bold",
         pad=12,
@@ -122,25 +122,36 @@ def figura_comparativa_tecnologias(df):
         color=COBRE,
         marker="s",
         linewidth=2.2,
-        label="Catodos SX-EW",
+        label="Cátodos SX-EW",
         zorder=3,
     )
 
-    # Etiquetas en primer y ultimo anio para mantener lectura limpia
-    if len(resumen.index) >= 1:
-        for anio in {resumen.index[0], resumen.index[-1]}:
-            vc = resumen.loc[anio, "Concentrados"]
-            vs = resumen.loc[anio, "Catodos_SX_EW"]
-            ax.text(anio, vc + 130, formato_cl(vc, 1), ha="center", fontsize=8, color=AZUL, fontweight="bold")
-            ax.text(anio, vs - 230, formato_cl(vs, 1), ha="center", fontsize=8, color=COBRE, fontweight="bold")
-
+    # Etiquetas en el primer y último año. El desplazamiento es en puntos de
+    # pantalla, así funciona igual con regiones grandes o pequeñas.
     max_y = max(resumen["Concentrados"].max(), resumen["Catodos_SX_EW"].max(), 10)
+    for anio in {resumen.index[0], resumen.index[-1]}:
+        vc = resumen.loc[anio, "Concentrados"]
+        vs = resumen.loc[anio, "Catodos_SX_EW"]
+        juntas = abs(vc - vs) < max_y * 0.12 and min(vc, vs) > max_y * 0.12
+        for valor, otro, color in ((vc, vs, AZUL), (vs, vc, COBRE)):
+            debajo = juntas and valor < otro
+            ax.annotate(
+                formato_cl(valor, 1),
+                (anio, valor),
+                xytext=(0, -14 if debajo else 7),
+                textcoords="offset points",
+                ha="center",
+                fontsize=8,
+                color=color,
+                fontweight="bold",
+            )
+
     ax.set_ylim(0, max_y * 1.18)
     ax.set_xticks(resumen.index)
     ax.yaxis.set_major_formatter(mtick.FuncFormatter(lambda y, _: formato_cl(y, 0)))
-    ax.set_ylabel("Miles de toneladas metricas finas (ktmf)")
-    ax.set_title("Concentrados vs. Catodos SX-EW (ktmf)", loc="left", fontweight="bold", pad=12)
-    ax.legend(frameon=False, ncol=2, loc="upper left")
+    ax.set_ylabel("Miles de toneladas métricas finas (ktmf)")
+    ax.set_title("Concentrados vs. Cátodos SX-EW (ktmf)", loc="left", fontweight="bold", pad=12)
+    ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.09))
     _aplicar_estilo_limpio(ax, "y")
     fig.tight_layout()
     return fig

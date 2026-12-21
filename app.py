@@ -1,9 +1,9 @@
-"""Tablero interactivo de produccion regional de cobre en Chile (2010-2018).
+"""Tablero interactivo de producción regional de cobre en Chile (2010-2018).
 
-Evaluacion: Solemne II - FITO9017 (Unidad 3, Semana 13)
+Evaluación: Solemne II - FITO9017 (Unidad 3, Semana 13)
 Universidad San Sebastian
 
-Ejecucion local:
+Ejecución local:
     python -m streamlit run app.py
 """
 
@@ -28,11 +28,11 @@ from graficos import (
 OPCIONES_TIPO = {
     "Total": "Total",
     "Concentrados": "Concentrados",
-    "Catodos SX-EW": "Catodos_SX_EW",
+    "Cátodos SX-EW": "Catodos_SX_EW",
 }
 
 st.set_page_config(
-    page_title="Produccion regional de cobre · datos.gob.cl",
+    page_title="Producción regional de cobre · datos.gob.cl",
     layout="wide",
 )
 
@@ -43,9 +43,9 @@ def obtener_datos_en_cache():
 
 
 def main():
-    st.title("Produccion regional de cobre")
+    st.title("Producción regional de cobre")
     st.markdown(
-        f"[Fuente oficial · Ministerio de Mineria (datos.gob.cl)]({PORTAL_DATASET_URL})"
+        f"[Fuente oficial · Ministerio de Minería (datos.gob.cl)]({PORTAL_DATASET_URL})"
     )
 
     try:
@@ -53,13 +53,13 @@ def main():
             df, meta = obtener_datos_en_cache()
     except ErrorAPICobre as err:
         st.error(f"No se pudieron obtener los datos desde datos.gob.cl: {err}")
-        st.info("Verifica tu conexion a Internet e intenta nuevamente con el boton de recarga.")
+        st.info("Verifica tu conexión a Internet e intenta nuevamente con el botón de recarga.")
         if st.button("Reintentar consulta"):
             obtener_datos_en_cache.clear()
             st.rerun()
         return
 
-    st.caption(f"Origen: {meta['metodo']} · {meta['registros']} registros validados")
+    st.caption(f"Origen: {meta['metodo']} · {meta['registros']} registros leídos")
 
     # --- Barra lateral de filtros ---
     with st.sidebar:
@@ -67,7 +67,7 @@ def main():
         anio_min = int(df["Anio"].min())
         anio_max = int(df["Anio"].max())
         rango_anios = st.slider(
-            "Periodo",
+            "Período",
             min_value=anio_min,
             max_value=anio_max,
             value=(anio_min, anio_max),
@@ -82,20 +82,20 @@ def main():
         )
 
         etiqueta_tipo = st.selectbox(
-            "Tipo de produccion",
+            "Tipo de producción",
             options=list(OPCIONES_TIPO.keys()),
             index=0,
         )
         col_tipo = OPCIONES_TIPO[etiqueta_tipo]
 
-        st.caption("Unidad: miles de toneladas metricas finas (ktmf).")
+        st.caption("Unidad: miles de toneladas métricas finas (ktmf).")
 
         if st.button("Volver a consultar la API", use_container_width=True):
             obtener_datos_en_cache.clear()
             st.rerun()
 
     if not regiones_sel:
-        st.warning("Selecciona al menos una region en la barra lateral para visualizar los resultados.")
+        st.warning("Selecciona al menos una región en la barra lateral para visualizar los resultados.")
         return
 
     df_filtrado = df[
@@ -105,30 +105,37 @@ def main():
     ].copy()
 
     if df_filtrado.empty:
-        st.warning("No hay registros disponibles para la combinacion de filtros seleccionada.")
+        st.warning("No hay registros disponibles para la combinación de filtros seleccionada.")
         return
+
+    faltantes = int(df_filtrado[["Concentrados", "Catodos_SX_EW"]].isna().any(axis=1).sum())
+    if faltantes:
+        st.warning(
+            f"{faltantes} registro(s) tienen datos vacíos o ilegibles en la fuente. "
+            "Los totales no incluyen esos valores."
+        )
 
     # --- Indicadores clave (KPIs) ---
     kpis = calcular_resumen_kpis(df_filtrado, columna_tipo=col_tipo)
     var_pct = variacion_entre_extremos(df_filtrado, col_tipo)
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Produccion acumulada", f"{formato_cl(kpis['acumulado'], 1)} ktmf")
-    c2.metric("Region con mayor produccion", kpis["region_lider"])
-    c3.metric("Participacion lider", f"{formato_cl(kpis['participacion_lider'], 1)} %")
+    c1.metric("Producción acumulada", f"{formato_cl(kpis['acumulado'], 1)} ktmf")
+    c2.metric("Región con mayor producción", kpis["region_lider"])
+    c3.metric("Participación líder", f"{formato_cl(kpis['participacion_lider'], 1)} %")
     if var_pct is not None:
         signo = "+" if var_pct > 0 else ""
         c4.metric(
-            f"Variacion {rango_anios[0]}-{rango_anios[1]}",
+            f"Variación {rango_anios[0]}-{rango_anios[1]}",
             f"{signo}{formato_cl(var_pct, 1)} %",
         )
     else:
-        c4.metric("Anio maximo", f"{kpis['anio_peak']}")
+        c4.metric("Año máximo", f"{kpis['anio_peak']}")
 
     # --- Pestanas principales ---
     tab1, tab2, tab3, tab4 = st.tabs([
-        "Evolucion anual",
-        "Comparacion regional",
+        "Evolución anual",
+        "Comparación regional",
         "Concentrados vs. SX-EW",
         "Datos",
     ])
@@ -137,7 +144,7 @@ def main():
         fig1 = figura_evolucion_anual(df_filtrado, col_tipo, etiqueta_tipo)
         st.pyplot(fig1)
         st.download_button(
-            "Descargar grafico (PNG)",
+            "Descargar gráfico (PNG)",
             data=figura_a_png(fig1),
             file_name=f"evolucion_anual_{col_tipo.lower()}.png",
             mime="image/png",
@@ -148,7 +155,7 @@ def main():
         fig2 = figura_ranking_regional(df_filtrado, col_tipo, etiqueta_tipo)
         st.pyplot(fig2)
         st.download_button(
-            "Descargar grafico (PNG)",
+            "Descargar gráfico (PNG)",
             data=figura_a_png(fig2),
             file_name=f"comparacion_regional_{col_tipo.lower()}.png",
             mime="image/png",
@@ -162,12 +169,12 @@ def main():
         if vc is not None:
             k1.metric("Cambio Concentrados", f"{'+' if vc > 0 else ''}{formato_cl(vc, 1)} %")
         if vs is not None:
-            k2.metric("Cambio Catodos SX-EW", f"{'+' if vs > 0 else ''}{formato_cl(vs, 1)} %")
+            k2.metric("Cambio Cátodos SX-EW", f"{'+' if vs > 0 else ''}{formato_cl(vs, 1)} %")
 
         fig3 = figura_comparativa_tecnologias(df_filtrado)
         st.pyplot(fig3)
         st.download_button(
-            "Descargar grafico (PNG)",
+            "Descargar gráfico (PNG)",
             data=figura_a_png(fig3),
             file_name="concentrados_vs_sxew.png",
             mime="image/png",
@@ -176,9 +183,12 @@ def main():
 
     with tab4:
         st.subheader("Registros filtrados")
-        st.dataframe(df_filtrado, use_container_width=True, hide_index=True)
+        tabla = df_filtrado.rename(columns={
+            "Anio": "Año", "Region": "Región", "Catodos_SX_EW": "Cátodos SX-EW",
+        })
+        st.dataframe(tabla, use_container_width=True, hide_index=True)
 
-        csv_bytes = df_filtrado.to_csv(index=False).encode("utf-8-sig")
+        csv_bytes = tabla.to_csv(index=False).encode("utf-8-sig")
         st.download_button(
             "Descargar datos filtrados (CSV)",
             data=csv_bytes,

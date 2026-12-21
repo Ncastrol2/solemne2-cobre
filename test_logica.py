@@ -44,6 +44,14 @@ class TestProyectoCobre(unittest.TestCase):
         self.assertIsNotNone(var)
         self.assertAlmostEqual(var, (3151.0 - 2945.7) / 2945.7 * 100.0, places=1)
 
+    def test_dato_vacio_no_es_cero(self):
+        crudo = self.crudo.copy()
+        crudo.loc[0, "Concentrados"] = ""
+        df = normalizar_dataframe(crudo)
+        fila = df[df["Anio"] == 2010].iloc[0]
+        self.assertTrue(pd.isna(fila["Concentrados"]))
+        self.assertAlmostEqual(fila["Total"], 1658.3, places=2)
+
     def test_columnas_invalidas(self):
         with self.assertRaises(ErrorAPICobre):
             normalizar_dataframe(pd.DataFrame([{"foo": 1, "bar": 2}]))

@@ -1,7 +1,7 @@
-"""Consulta y limpieza de datos de produccion regional de cobre (datos.gob.cl).
+"""Consulta y limpieza de datos de producción regional de cobre (datos.gob.cl).
 
-Fuente oficial: Ministerio de Mineria - Produccion de cobre por region (Historico).
-Recurso CKAN:   1626ac10-8d8b-4974-821a-c75a2a25fba8
+Fuente oficial: Ministerio de Minería - Producción de cobre por región (Histórico).
+Recurso CKAN:   f9bddd6c-d197-41fa-926a-98a44cdb5180
 Librerias:      requests, json, pandas
 """
 
@@ -14,12 +14,12 @@ import requests
 PORTAL_DATASET_URL = (
     "https://datos.gob.cl/dataset/produccion-de-cobre-por-region-historico"
 )
-RESOURCE_ID = "1626ac10-8d8b-4974-821a-c75a2a25fba8"
+RESOURCE_ID = "f9bddd6c-d197-41fa-926a-98a44cdb5180"
 CKAN_DATASTORE_URL = "https://datos.gob.cl/api/3/action/datastore_search"
 CKAN_RESOURCE_SHOW_URL = "https://datos.gob.cl/api/3/action/resource_show"
 DIRECT_CSV_URL = (
-    "https://prod.datos.gob.cl/dataset/f8a62346-bc25-4fe8-a41f-a5a503f2f50f/"
-    "resource/1626ac10-8d8b-4974-821a-c75a2a25fba8/download/"
+    "https://datos.gob.cl/dataset/f8a62346-bc25-4fe8-a41f-a5a503f2f50f/"
+    "resource/f9bddd6c-d197-41fa-926a-98a44cdb5180/download/"
     "produccion-de-cobre-por-region.csv"
 )
 
@@ -34,21 +34,16 @@ class ErrorAPICobre(Exception):
 
 def _a_numero(serie):
     """Convierte textos numericos con coma o punto decimal a float."""
-    limpio = (
-        serie.astype(str)
-        .str.strip()
-        .str.replace("\u00a0", "", regex=False)
-        .str.replace(".", "", regex=False)
-        .str.replace(",", ".", regex=False)
-    )
-    # Si el string original ya venia con punto decimal (ej. 1835.0), no perderlo
-    es_decimal_punto = serie.astype(str).str.strip().str.match(r"^-?\d+\.\d+$")
-    res = pd.to_numeric(limpio, errors="coerce")
-    if es_decimal_punto.any():
-        res.loc[es_decimal_punto] = pd.to_numeric(
-            serie.loc[es_decimal_punto].astype(str).str.strip(), errors="coerce"
-        )
-    return res.fillna(0.0)
+    def limpiar(valor):
+        texto = str(valor).strip().replace("\u00a0", "")
+        if "," in texto:  # formato chileno: 1.835,5
+            return texto.replace(".", "").replace(",", ".")
+        if texto.count(".") > 1:  # solo separadores de miles
+            return texto.replace(".", "")
+        return texto
+
+    # Lo vacío o ilegible queda como NaN para poder avisar, no como cero
+    return pd.to_numeric(serie.map(limpiar), errors="coerce")
 
 
 def _normalizar_nombre(col):
@@ -94,7 +89,7 @@ def normalizar_dataframe(df_crudo):
     out = out.dropna(subset=["Anio"]).copy()
     out["Anio"] = out["Anio"].astype(int)
     out = out[out["Region"] != ""].copy()
-    out["Total"] = out["Concentrados"] + out["Catodos_SX_EW"]
+    out["Total"] = out[["Concentrados", "Catodos_SX_EW"]].sum(axis=1, min_count=1)
     out = out.drop_duplicates(subset=["Anio", "Region"], keep="last")
     out = out.sort_values(["Anio", "Region"]).reset_index(drop=True)
     return out
@@ -116,16 +111,16 @@ def consultar_api_ckan(resource_id=RESOURCE_ID, limite=1000, timeout=20):
         resp.raise_for_status()
         carga = json.loads(resp.text)
     except requests.RequestException as err:
-        raise ErrorAPICobre(f"Fallo de conexion HTTP al DataStore: {err}") from err
+        raise ErrorAPICobre(f"Falló la conexión HTTP al DataStore: {err}") from err
     except json.JSONDecodeError as err:
-        raise ErrorAPICobre(f"La respuesta no es JSON valido: {err}") from err
+        raise ErrorAPICobre(f"La respuesta no es JSON válido: {err}") from err
 
     if not carga.get("success", False):
-        raise ErrorAPICobre("La API CKAN respondio success=False.")
+        raise ErrorAPICobre("La API CKAN respondió success=False.")
 
     registros = carga.get("result", {}).get("records", [])
     if not registros:
-        raise ErrorAPICobre("El DataStore respondio sin registros.")
+        raise ErrorAPICobre("El DataStore respondió sin registros.")
 
     df = normalizar_dataframe(pd.DataFrame(registros))
     meta = {
@@ -161,7 +156,11 @@ def descargar_csv_por_api(resource_id=RESOURCE_ID, timeout=20):
 
     texto = resp.content.decode("utf-8-sig", errors="replace")
     sep = ";" if texto.splitlines()[0].count(";") > texto.splitlines()[0].count(",") else ","
-    df = normalizar_dataframe(pd.read_csv(io.StringIO(texto), sep=sep))
+    try:
+        crudo = pd.read_csv(io.StringIO(texto), sep=sep)
+    except (pd.errors.ParserError, pd.errors.EmptyDataError) as err:
+        raise ErrorAPICobre(f"El recurso descargado no es un CSV válido: {err}") from err
+    df = normalizar_dataframe(crudo)
     meta = {
         "metodo": "API REST CKAN (resource_show + CSV)",
         "url": url_csv,
